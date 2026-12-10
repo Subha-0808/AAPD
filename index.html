@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <title>AAPD Console — Adaptive Asset Protective Device</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- Critical Alert Banner Modal -->
+  <div id="alertModal" class="alert-modal" role="alertdialog" aria-modal="true" aria-labelledby="alertModalTitle">
+    <div class="alert-modal-icon" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    </div>
+    <div class="alert-modal-body">
+      <h4 id="alertModalTitle">Geofence Breach Detected</h4>
+      <p id="alertModalDesc">Asset moved outside safe boundary perimeter.</p>
+    </div>
+    <button type="button" class="btn-modal-dismiss" onclick="dismissAlertModal()">Dismiss</button>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Authentication Portal -->
+  <section id="authScreen" class="auth-screen">
+    <div class="auth-shell">
+
+      <!-- Left Architectural Context Column -->
+      <div class="auth-aside">
+        <div class="auth-aside-top">
+          <div class="aside-brand">
+            <div class="brand-mark">A</div>
+            <div>
+              <span class="aside-eyebrow">ESP32 NodeMCU • MPU6050 • NEO-6M • MFRC522</span>
+              <div class="aside-name">AAPD Security Console</div>
+            </div>
+          </div>
+
+          <h1 class="auth-headline">Adaptive asset protection and context-aware IoT monitoring.</h1>
+          <p class="auth-lead">
+            Monitor perimeter boundaries, 6-axis IMU activity classification, reed switch bag security, BLE owner proximity, and verified courier handoffs.
+          </p>
+
+          <ul class="auth-feature-list">
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>NEO-6M GPS geofencing with hysteresis &amp; breach confirmation</span>
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>MPU6050 ML activity fusion with reed switch, BLE &amp; MFRC522 RFID</span>
+            </li>
+            <li>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Dedicated Simulation Mode &amp; Live ESP32 Wi-Fi Telemetry Mode</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="auth-aside-footer">
+          <div class="sample-cred-box">
+            <span class="sample-label">Prototype Demo Login (Local Storage)</span>
+            <code class="mono">Username: avant &nbsp;|&nbsp; Password: avant</code>
+          </div>
+          <button type="button" class="btn-ghost-light" onclick="toggleQuickTheme()" title="Switch light or dark theme">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <span>Theme</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Form Column -->
+      <div class="auth-form-panel">
+        <div class="auth-panel-head">
+          <h2>Sign in to Console</h2>
+          <p>Demo frontend authentication (stored locally in browser for project demonstration).</p>
+        </div>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab-btn active" id="btnTabPasscode" onclick="switchAuthMode('passcode')">Owner Login</button>
+          <button type="button" class="auth-tab-btn" id="btnTabRegister" onclick="switchAuthMode('register')">Register Owner</button>
+          <button type="button" class="auth-tab-btn" id="btnTabOTP" onclick="switchAuthMode('otp')">Friend OTP</button>
+        </div>
+
+        <div id="authError" class="alert-inline error" role="alert"></div>
+        <div id="authInfoBox" class="alert-inline info" role="status"></div>
+
+        <!-- Mode 1: Owner Login -->
+        <form id="loginFormPasscode" novalidate>
+          <div class="form-field">
+            <label for="usernameInput">Username <span class="req">*</span></label>
+            <input type="text" id="usernameInput" placeholder="Enter username (e.g. avant)" autocomplete="username" required>
+          </div>
+          <div class="form-field">
+            <label for="passwordInput">Passcode <span class="req">*</span></label>
+            <input type="password" id="passwordInput" placeholder="Enter passcode" autocomplete="current-password" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+          <p class="auth-helper-note">Demo owner: <strong class="mono">avant</strong> / <strong class="mono">avant</strong> (non-production frontend auth)</p>
+        </form>
+
+        <!-- Mode 2: Register Owner -->
+        <form id="registerFormOwner" style="display: none;" novalidate>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="regFullName">Full Name <span class="req">*</span></label>
+              <input type="text" id="regFullName" placeholder="Full name" required>
+            </div>
+            <div class="form-field">
+              <label for="regUsername">Username <span class="req">*</span></label>
+              <input type="text" id="regUsername" placeholder="Min 3 chars" required>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="regPhone">Mobile Number <span class="req">*</span></label>
+            <input type="tel" id="regPhone" placeholder="+91 98765 43210" required>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="regPasscode">Passcode (min 4) <span class="req">*</span></label>
+              <input type="password" id="regPasscode" placeholder="Create passcode" required>
+            </div>
+            <div class="form-field">
+              <label for="regPasscodeConfirm">Confirm Passcode <span class="req">*</span></label>
+              <input type="password" id="regPasscodeConfirm" placeholder="Confirm passcode" required>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Create Account &amp; Sign In</button>
+        </form>
+
+        <!-- Mode 3: Friend OTP Dispatch -->
+        <form id="loginFormOTP" style="display: none;" novalidate>
+          <div class="step-strip">
+            <span class="step-tag active" id="otpStepPill1">1. Courier Identity</span>
+            <span class="step-arrow">/</span>
+            <span class="step-tag" id="otpStepPill2">2. Demo OTP Check</span>
+          </div>
+
+          <div class="form-field">
+            <label for="friendNameInput">Courier Full Name <span class="req">*</span></label>
+            <input type="text" id="friendNameInput" placeholder="Enter courier name" required>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label for="friendPhoneInput">Mobile Number <span class="req">*</span></label>
+              <input type="tel" id="friendPhoneInput" placeholder="+91 98765 43210" required>
+            </div>
+            <div class="form-field">
+              <label for="friendRfidSelect">Assigned RFID Tag <span class="req">*</span></label>
+              <select id="friendRfidSelect">
+                <option value="TAG-RFID-02">TAG-RFID-02</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="otpDispatchNotice" class="otp-notice" style="display: none;">
+            <span>Simulated Owner Approval OTP:</span>
+            <strong class="mono" id="generatedOtpPreview">----</strong>
+          </div>
+
+          <div class="form-field" id="otpCodeGroup" style="display: none;">
+            <label for="otpCodeInput">4-Digit Approval OTP <span class="req">*</span></label>
+            <input type="text" id="otpCodeInput" class="mono" maxlength="4" placeholder="0000">
+          </div>
+
+          <button type="button" class="btn btn-primary btn-full" id="btnSendOTPRequest" onclick="requestFriendOTP()">
+            Request Simulated Owner OTP
+          </button>
+          <div id="otpSubmitGroup" style="display: none; gap: 8px; flex-direction: column;">
+            <button type="submit" class="btn btn-primary btn-full" id="btnSubmitOTP">Verify OTP &amp; Continue</button>
+            <button type="button" class="btn btn-secondary btn-full" onclick="resetOTPFlow()">Edit Courier Details</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace Shell -->
+  <div class="app-container" id="appShell">
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="appSidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="brand-mark sm">A</div>
+          <div class="brand-meta">
+            <div class="brand-title">AAPD Console</div>
+            <div class="brand-subtitle">IoT Asset Protection</div>
+          </div>
+        </div>
+
+        <nav class="nav-list" id="sidebarNavPills" aria-label="Primary Navigation">
+          <button type="button" class="nav-item active" id="pillDashboard" onclick="showTab('dashboardTab', this)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span data-i18n="nav_dashboard">Main Dashboard</span>
+          </button>
+          <button type="button" class="nav-item" id="pillTransit" onclick="showTab('transitTab', this)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+            <span data-i18n="nav_transit">Transit &amp; Route Guard</span>
+          </button>
+          <button type="button" class="nav-item" id="pillPairing" onclick="showTab('pairingTab', this)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            <span data-i18n="nav_pairing">Asset Pairing</span>
+          </button>
+          <button type="button" class="nav-item" id="pillAlerts" onclick="showTab('alertsTab', this)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span data-i18n="nav_alerts">Security Alerts DB</span>
+          </button>
+          <button type="button" class="nav-item" id="pillSettings" onclick="showTab('settingsTab', this)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span data-i18n="nav_settings">System Settings</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <div class="user-card">
+          <div class="user-avatar" id="userAvatarInitial">A</div>
+          <div class="user-card-info">
+            <div class="user-card-name" id="userDisplayLabel">Console User</div>
+            <div class="user-card-role" id="activeRoleLabel">Session Active</div>
+            <div class="user-card-id mono" id="sidebarUserIdMeta">@avant</div>
+          </div>
+        </div>
+        <div class="sidebar-actions">
+          <button type="button" class="btn-sidebar" onclick="toggleQuickTheme()">Theme</button>
+          <button type="button" class="btn-sidebar danger" onclick="logout()">Sign Out</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content" id="mainContentArea">
+
+      <!-- Top Header Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="sidebar-toggle-btn" onclick="toggleSidebar()" aria-label="Toggle Navigation Menu">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            <span id="sidebarToggleLabel">Hide Menu</span>
+          </button>
+          <div class="topbar-divider"></div>
+          <div class="telemetry-live-indicator" title="Browser internet availability (separate from ESP32 link)">
+            <span class="live-dot" id="browserNetDot"></span>
+            <span id="browserNetLabel">Browser: Online</span>
+          </div>
+          <div class="topbar-divider"></div>
+          <div class="telemetry-live-indicator">
+            <span class="live-dot disconnected" id="esp32LinkDot"></span>
+            <span id="esp32LinkLabel">ESP32: Disconnected</span>
+          </div>
+        </div>
+
+        <div class="topbar-metrics">
+          <div class="mode-switch-group" role="group" aria-label="Operating Mode">
+            <button type="button" class="mode-btn active" id="btnModeSim" onclick="setOperatingMode('simulation')">Simulation Mode</button>
+            <button type="button" class="mode-btn" id="btnModeLive" onclick="setOperatingMode('live')">Live Hardware Mode</button>
+          </div>
+          <div class="meta-chip">
+            <span class="meta-chip-label">State</span>
+            <strong class="mono" id="topbarPerimeterChip">SAFE</strong>
+          </div>
+          <div class="meta-chip">
+            <span class="meta-chip-label">RFID Tags</span>
+            <strong class="mono" id="topbarTagCount">2</strong>
+          </div>
+          <div class="meta-chip">
+            <span class="meta-chip-label">Corridor</span>
+            <strong id="topbarCorridorChip">Route A</strong>
+          </div>
+        </div>
+      </header>
+
+      <!-- TAB 1: Main Dashboard -->
+      <div id="dashboardTab" class="view-panel active">
+
+        <!-- Clear Mode Banner -->
+        <div id="operatingModeBanner" class="mode-banner sim">
+          <div class="mode-banner-left">
+            <span class="mode-badge mono" id="operatingModeBadge">SIMULATION</span>
+            <span id="operatingModeDesc">Synthetic demo mode active — sensor triggers, displacement slider, and theft escape are simulated locally.</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-xs" id="btnSwitchModeQuick" onclick="toggleOperatingMode()">Switch to Live Hardware</button>
+        </div>
+
+        <!-- Executive KPI Strip -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi_risk">Risk Score (0–100)</span>
+            <div class="kpi-value mono" id="kpiRiskVal">05%</div>
+            <span class="kpi-sub" id="kpiRiskState">SAFE — Normal Operation</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi_dist">Displacement</span>
+            <div class="kpi-value mono" id="kpiDistVal">0.0 m</div>
+            <span class="kpi-sub" id="kpiDistSub">From registered safe origin</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi_radius">Geofence Radius</span>
+            <div class="kpi-value mono" id="kpiRadiusVal">145.0 m</div>
+            <span class="kpi-sub" id="kpiGeoSub">Hysteresis: 8m • 3-step breach</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpi_triggers">System / Sensors</span>
+            <div class="kpi-value mono" id="kpiTriggerCount">0 / 7</div>
+            <span class="kpi-sub" id="kpiKeyState">Armed • Simulation Input</span>
+          </div>
+        </div>
+
+        <!-- Hardware Connection & Component Status Panel -->
+        <section class="card hw-panel" aria-labelledby="hwPanelTitle">
+          <div class="card-head hw-head">
+            <div>
+              <h2 class="card-title" id="hwPanelTitle">Hardware Connection &amp; Sensor Status</h2>
+              <p class="card-desc">Individual ESP32 NodeMCU subsystem health. Live Mode reflects real incoming hardware telemetry only.</p>
+            </div>
+            <div class="hw-conn-pills">
+              <span class="badge-pill pending" id="hwOverallBadge">Simulation Mode (Hardware Idle)</span>
+            </div>
+          </div>
+
+          <!-- ESP32 Endpoint Controls -->
+          <div class="hw-connect-bar">
+            <div class="hw-field-sm">
+              <label for="espTransportSelect">Transport</label>
+              <select id="espTransportSelect">
+                <option value="http">HTTP Polling</option>
+                <option value="websocket">WebSocket</option>
+              </select>
+            </div>
+            <div class="hw-field-grow">
+              <label for="espEndpointInput">ESP32 Telemetry Endpoint (no hardcoded IP)</label>
+              <input type="text" id="espEndpointInput" class="mono" placeholder="e.g. http://<esp32-ip>/api/telemetry or ws://<esp32-ip>/ws">
+            </div>
+            <div class="hw-field-sm">
+              <label for="espPollIntervalInput">Poll (ms)</label>
+              <input type="number" id="espPollIntervalInput" class="mono" value="1500" min="500" max="10000" step="250">
+            </div>
+            <div class="hw-connect-actions">
+              <button type="button" class="btn btn-primary" id="btnConnectEsp" onclick="connectEsp32Hardware()">Connect ESP32</button>
+              <button type="button" class="btn btn-secondary" id="btnDisconnectEsp" onclick="disconnectEsp32Hardware()" disabled>Disconnect</button>
+              <button type="button" class="btn btn-secondary" onclick="toggleMockTesterDrawer()">JSON Test Tool</button>
+            </div>
+          </div>
+
+          <div id="hwConnectionMessage" class="hw-conn-msg mono">
+            Status: Waiting — enter your ESP32 HTTP/WebSocket endpoint and switch to Live Hardware Mode, or use the JSON Test Tool.
+          </div>
+
+          <!-- Collapsible Mock / Sample JSON Tester Drawer (Clearly Separated) -->
+          <div id="mockTesterDrawer" class="mock-drawer" style="display: none;">
+            <div class="mock-drawer-head">
+              <div>
+                <strong>Frontend Live-Pipeline Test Tool (Mock / Sample JSON Provider)</strong>
+                <p class="card-desc">Injects sample ESP32 JSON payloads through the hardware validator without modifying firmware. Switches to Live Hardware Mode.</p>
+              </div>
+              <span class="kbd-hint mono">TEST ONLY</span>
+            </div>
+            <div class="mock-controls-row">
+              <select id="mockScenarioSelect" class="filter-select" style="flex: 1;"></select>
+              <button type="button" class="btn btn-amber" onclick="injectSelectedMockScenario()">Inject Sample Scenario</button>
+              <button type="button" class="btn btn-secondary" onclick="loadScenarioIntoTextarea()">Preview JSON</button>
+            </div>
+            <div class="mock-json-wrap">
+              <textarea id="customJsonInput" class="mono" rows="5" placeholder='Paste custom ESP32 JSON telemetry packet here and click "Send Custom JSON"...'></textarea>
+              <div class="mock-json-actions">
+                <button type="button" class="btn btn-primary" onclick="injectCustomJsonPayload()">Send Custom JSON to Live Pipeline</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 7 Individual Component Status Cards -->
+          <div class="hw-status-grid">
+            <div class="hw-tile">
+              <div class="hw-tile-top">
+                <span class="hw-comp-name">ESP32 NodeMCU</span>
+                <span class="hw-dot muted" id="dotEsp32"></span>
+              </div>
+              <div class="hw-comp-state mono" id="hwStatusEsp32">Disconnected</div>
+              <div class="hw-comp-meta" id="hwMetaEsp32">Controller idle</div>
+            </div>
+
+            <div class="hw-tile">
+              <div class="hw-tile-top">
+                <span class="hw-comp-name">MPU6050 (IMU)</span>
+                <span class="hw-dot muted" id="dotMpu"></span>
+              </div>
+              <div class="hw-comp-state mono" id="hwStatusMpu">Unavailable</div>
+              <div class="hw-comp-meta" id="hwMetaMpu">Awaiting IMU data</div>
+            </div>
+
+            <div class="hw-tile">
+              <div class="hw-tile-top">
+                <span class="hw-comp-name">GPS NEO-6M</span>
+                <span class="hw-dot muted" id="dotGps"></span>
+              </div>
+              <div class="hw-comp-state mono" id="hwStatusGps">Unavailable</div>
+              <div class="hw-comp-meta" id="hwMetaGps">No fix received</div>
+            </div>
+
+            <div class="hw-tile">
+              <div class="hw-tile-top">
+                <span class="hw-comp-name">RFID MFRC522</span>
+                <span class="hw-dot muted" id="dotRfid"></span>
+              </div>
+              <div class="hw-comp-state mono" id="hwStatusRfid">Unavailable</div>
+              <div class="hw-comp-meta" id="hwMetaRfid">No tag read</div>
+            </div>
+
+            <div class="hw-tile">
+              <div class="hw-tile-top">
+                <span class="hw-comp-name">Reed Switch</span>
+                <span class="hw-dot muted" id="dotReed"></span>
+              </div>
+              <div class="hw-comp-state mono" id="hwStatusReed">Unavailable</div>
+              <div class="hw-comp-meta" id="hwMetaReed">Bag compartment</div>
+            </div>
+
+            <div class="hw-tile">
+              <div class="hw-tile-top">
+                <span class="hw-comp-name">BLE Owner Link</span>
+                <span class="hw-dot muted" id="dotBle"></span>
+              </div>
+              <div class="hw-comp-state mono" id="hwStatusBle">Not Detected</div>
+              <div class="hw-comp-meta" id="hwMetaBle">RSSI: —</div>
+            </div>
+
+            <div class="hw-tile">
+              <div class="hw-tile-top">
+                <span class="hw-comp-name">Buzzer / RGB LED</span>
+                <span class="hw-dot muted" id="dotBuzzer"></span>
+              </div>
+              <div class="hw-comp-state mono" id="hwStatusBuzzer">Inactive</div>
+              <div class="hw-comp-meta" id="hwMetaBuzzer">LED: off</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="dashboard-columns">
+
+          <!-- Left Column: Geofence Map, GPS Telemetry, and Live MPU6050 Chart -->
+          <div class="col-stack">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title" data-i18n="panel_geofence">Live Geofence Canvas</h2>
+                  <p class="card-desc" id="mapSubHint">Register a Safe Origin first. Live Mode updates strictly from NEO-6M GPS.</p>
+                </div>
+                <span class="coord-badge mono" id="coordsText">SAFE ORIGIN UNREGISTERED</span>
+              </div>
+
+              <!-- Map Stage with GPS Unavailable / Map Pick Overlays -->
+              <div class="map-stage-wrap">
+                <div id="map"></div>
+
+                <div id="mapPickBanner" class="map-pick-banner" style="display: none;">
+                  <span>Click anywhere on the map to choose the Safe Origin coordinates.</span>
+                  <button type="button" class="btn btn-secondary btn-xs" onclick="cancelMapPickSafeOrigin()">Cancel Pick</button>
+                </div>
+
+                <div id="mapUnavailableOverlay" class="map-unavailable-overlay" style="display: none;">
+                  <div class="overlay-content">
+                    <span class="badge-pill pending mono" id="overlayGpsStatePill">LOCATION UNAVAILABLE</span>
+                    <strong id="overlayTitle">CURRENT LOCATION UNAVAILABLE</strong>
+                    <p id="overlayDesc">Waiting for a valid NEO-6M GPS fix from ESP32.</p>
+                    <div class="overlay-actions">
+                      <button type="button" class="btn btn-primary btn-xs" onclick="retryGpsAcquisition()">Retry GPS Acquisition</button>
+                      <button type="button" class="btn btn-secondary btn-xs" onclick="centerMapOnSafeOrigin()">Return to Safe Location</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Initial Safe Location Setup & Registration (3 Options + Confirmation) -->
+              <div class="safe-origin-bar" id="safeOriginSetupBox">
+                <div class="safe-setup-header">
+                  <div>
+                    <strong>Safe Location Registration</strong>
+                    <span class="badge-pill pending mono" id="safeOriginStatusPill">Not Registered</span>
+                  </div>
+                  <span class="mono" id="safeOriginSummaryText" style="font-size: 11.5px; color: var(--text-secondary);">No safe location saved</span>
+                </div>
+
+                <div class="safe-setup-methods">
+                  <button type="button" class="btn btn-primary btn-xs" onclick="requestBrowserLocationForSafeOrigin()">1. Use My Current Location</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="btnPickOnMap" onclick="enableMapPickSafeOrigin()">2. Select Location on Map</button>
+                  <button type="button" class="btn btn-secondary btn-xs" onclick="focusManualSafeInputs()">3. Enter Coordinates Manually</button>
+                </div>
+
+                <div class="safe-origin-fields" style="margin-top: 10px;">
+                  <div class="mini-field">
+                    <label for="safeOriginLatInput">Safe Origin Lat</label>
+                    <input type="number" step="0.000001" id="safeOriginLatInput" class="mono" placeholder="e.g. 11.016800">
+                  </div>
+                  <div class="mini-field">
+                    <label for="safeOriginLngInput">Safe Origin Lng</label>
+                    <input type="number" step="0.000001" id="safeOriginLngInput" class="mono" placeholder="e.g. 76.955800">
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-xs" onclick="stageManualSafeOrigin()">Stage Coordinates</button>
+                </div>
+
+                <div id="safeSetupStatusMsg" class="hw-conn-msg" style="display: none;"></div>
+
+                <!-- Confirmation Step Before Saving -->
+                <div id="safeOriginConfirmBox" class="safe-confirm-box" style="display: none;">
+                  <div>
+                    <strong>Confirm Safe Location</strong>
+                    <div class="mono" id="stagedSafeCoordsText" style="font-size: 12px; margin-top: 2px;">—</div>
+                  </div>
+                  <div style="display: flex; gap: 8px;">
+                    <button type="button" class="btn btn-amber btn-xs" onclick="confirmSaveSafeOrigin()">Confirm &amp; Save</button>
+                    <button type="button" class="btn btn-secondary btn-xs" onclick="cancelStagedSafeOrigin()">Cancel</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Map Controls -->
+              <div class="map-controls">
+                <div class="sliders-wrap">
+                  <div class="slider-row" id="simDisplacementWrap">
+                    <div class="slider-label-row">
+                      <label for="displacementSlider">Simulated Displacement <span class="sim-only-tag">SIM ONLY</span></label>
+                      <span class="mono slider-readout" id="displacementValText">0.0 m</span>
+                    </div>
+                    <input type="range" id="displacementSlider" min="0" max="400" step="1" value="0" oninput="updateDisplacementSlider(this.value)">
+                  </div>
+
+                  <div class="slider-row">
+                    <div class="slider-label-row">
+                      <label for="geofenceSlider">Configured Geofence Radius</label>
+                      <span class="mono slider-readout" id="radiusDisplayVal">145.0 m</span>
+                    </div>
+                    <input type="range" id="geofenceSlider" min="20" max="500" step="5" value="145" oninput="updateDynamicRadius(this.value)">
+                  </div>
+
+                  <div class="slider-row">
+                    <div class="slider-label-row">
+                      <label for="maxGpsAccuracyInput">Max Acceptable GPS Accuracy</label>
+                      <span class="mono slider-readout" id="maxGpsAccValText">35 m</span>
+                    </div>
+                    <input type="range" id="maxGpsAccuracyInput" min="5" max="100" step="5" value="35" oninput="updateMaxGpsAccuracy(this.value)">
+                  </div>
+                </div>
+
+                <div class="stepper-wrap" id="simStepperWrap">
+                  <span class="stepper-title">Manual Stepper <span class="sim-only-tag">SIM</span></span>
+                  <div class="stepper-pad">
+                    <div></div>
+                    <button type="button" class="step-btn" id="stepNorthBtn" onclick="stepMoveAsset(0.000135, 0)" title="North 15m">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+                    </button>
+                    <div></div>
+                    <button type="button" class="step-btn" id="stepWestBtn" onclick="stepMoveAsset(0, -0.000135)" title="West 15m">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+                    <button type="button" class="step-btn center" id="stepResetBtn" onclick="resetSimulation()" title="Center at Origin">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"/></svg>
+                    </button>
+                    <button type="button" class="step-btn" id="stepEastBtn" onclick="stepMoveAsset(0, 0.000135)" title="East 15m">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                    <div></div>
+                    <button type="button" class="step-btn" id="stepSouthBtn" onclick="stepMoveAsset(-0.000135, 0)" title="South 15m">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- GPS & Geofencing Telemetry -->
+            <section class="card">
+              <div class="card-head compact">
+                <h2 class="card-title" data-i18n="panel_telemetry">GPS &amp; Geofencing Telemetry</h2>
+                <span class="badge-pill pending mono" id="gpsPosStateBadge">LOCATION UNKNOWN</span>
+              </div>
+              <div class="kv-list">
+                <div class="kv-row"><span>GPS Connection Status</span><strong class="mono" id="gpsConnStatusVal">Disconnected</strong></div>
+                <div class="kv-row"><span>GPS Fix Status</span><strong class="mono" id="gpsFixStatusVal">LOCATION UNAVAILABLE</strong></div>
+                <div class="kv-row"><span>Current Live Coordinates</span><strong class="mono" id="telemetryCoordsText">CURRENT LOCATION UNAVAILABLE</strong></div>
+                <div class="kv-row"><span>Last Known Location</span><strong class="mono" id="lastKnownLocVal">None recorded</strong></div>
+                <div class="kv-row"><span>Satellites / GPS Accuracy</span><strong class="mono" id="gpsAccuracyVal">Unavailable</strong></div>
+                <div class="kv-row"><span>Distance from Safe Origin</span><strong class="mono" id="distVal">Unavailable</strong></div>
+                <div class="kv-row"><span>Configured Geofence Radius</span><strong class="mono" id="telemetryRadiusText">145.0 m (Hysteresis: 8m)</strong></div>
+                <div class="kv-row"><span>Vicinity / Breach Confirmation</span><strong id="telemetryLocName">Awaiting Safe Origin &amp; GPS</strong></div>
+                <div class="kv-row"><span>Last Successful GPS Update</span><strong class="mono" id="telemetryTimeText">—</strong></div>
+                <div class="kv-row"><span>Time Elapsed Since Valid GPS</span><strong class="mono" id="gpsElapsedVal">—</strong></div>
+                <div class="kv-row"><span>Geofence State</span><strong id="geofenceStatusText" class="status-warn">LOCATION UNKNOWN</strong></div>
+              </div>
+            </section>
+
+            <!-- Live MPU6050 Sensor Telemetry & Acceleration Chart -->
+            <section class="card">
+              <div class="card-head compact">
+                <div>
+                  <h2 class="card-title">Live MPU6050 Sensor Telemetry</h2>
+                  <p class="card-desc">3-axis accelerometer (m/s²), 3-axis gyroscope (°/s), magnitude, and rolling waveform.</p>
+                </div>
+                <span class="mono card-tag" id="mpuTimestampVal">Timestamp: —</span>
+              </div>
+
+              <div class="imu-grid">
+                <div class="imu-cell">
+                  <span>Accel X</span>
+                  <strong class="mono" id="mpuAxVal">—</strong>
+                </div>
+                <div class="imu-cell">
+                  <span>Accel Y</span>
+                  <strong class="mono" id="mpuAyVal">—</strong>
+                </div>
+                <div class="imu-cell">
+                  <span>Accel Z</span>
+                  <strong class="mono" id="mpuAzVal">—</strong>
+                </div>
+                <div class="imu-cell highlight">
+                  <span>|a| Magnitude</span>
+                  <strong class="mono" id="mpuMagVal">—</strong>
+                </div>
+                <div class="imu-cell">
+                  <span>Gyro X</span>
+                  <strong class="mono" id="mpuGxVal">—</strong>
+                </div>
+                <div class="imu-cell">
+                  <span>Gyro Y</span>
+                  <strong class="mono" id="mpuGyVal">—</strong>
+                </div>
+                <div class="imu-cell">
+                  <span>Gyro Z</span>
+                  <strong class="mono" id="mpuGzVal">—</strong>
+                </div>
+                <div class="imu-cell">
+                  <span>Sample Rate</span>
+                  <strong class="mono" id="mpuSamplesCount">0 pts</strong>
+                </div>
+              </div>
+
+              <div class="chart-wrap">
+                <div class="chart-legend">
+                  <span><i class="leg-swatch mag"></i> |a| Magnitude (m/s²)</span>
+                  <span><i class="leg-swatch ax"></i> Ax</span>
+                  <span><i class="leg-swatch ay"></i> Ay</span>
+                  <span><i class="leg-swatch az"></i> Az</span>
+                </div>
+                <canvas id="accelChart" height="155"></canvas>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right Column: Risk Engine, AI Activity Recognition, Simulation Triggers -->
+          <div class="col-stack">
+
+            <!-- Context-Aware Risk Assessment Engine -->
+            <section class="card risk-card">
+              <div class="card-head compact">
+                <div>
+                  <h2 class="card-title" data-i18n="panel_risk">Context-Aware Risk Engine</h2>
+                  <p class="card-desc">Composite 0–100 security score (independent of ML confidence).</p>
+                </div>
+                <span class="badge-pill verified mono" id="engineArmStateBadge">ARMED</span>
+              </div>
+
+              <div class="risk-gauge-row">
+                <div class="risk-dial-wrapper">
+                  <svg class="risk-ring-svg" viewBox="0 0 140 140">
+                    <circle class="risk-ring-bg" cx="70" cy="70" r="58"></circle>
+                    <circle class="risk-ring-progress" id="riskRingProgress" cx="70" cy="70" r="58"></circle>
+                  </svg>
+                  <div class="risk-dial-center">
+                    <div id="riskScore" class="mono risk-score-val">05</div>
+                    <span class="risk-score-label">RISK / 100</span>
+                  </div>
+                </div>
+
+                <div class="risk-summary-col">
+                  <div id="riskLevel" class="risk-level-heading">SAFE — Normal Operation</div>
+                  <p class="card-desc">Combines ML activity, MPU6050, GPS hysteresis, BLE proximity, reed switch &amp; RFID state.</p>
+                  <div class="status-pills-row">
+                    <span class="state-pill" id="badgeDisarmed">Disarmed</span>
+                    <span class="state-pill active-safe" id="badgeSafe">Safe</span>
+                    <span class="state-pill" id="badgeApproaching">Approaching</span>
+                    <span class="state-pill" id="badgeWarn">Suspect</span>
+                    <span class="state-pill" id="badgeBreach">Breach</span>
+                    <span class="state-pill" id="badgeLocUnknown">Location Unknown</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Contributing Risk Factors -->
+              <div class="risk-factors-box">
+                <div class="risk-factors-title">Major Contributing Factors</div>
+                <ul id="riskFactorsList" class="risk-factors-list">
+                  <li class="factor-muted">Baseline monitoring active (+5)</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- AI-Based Activity Recognition Panel -->
+            <section class="card">
+              <div class="card-head compact">
+                <div>
+                  <h2 class="card-title">AI-Based Activity Recognition</h2>
+                  <p class="card-desc">MPU6050 ML classifier output received from ESP32 / backend.</p>
+                </div>
+                <span class="badge-pill pending mono" id="mlModelBadge">Model Not Connected</span>
+              </div>
+
+              <div class="ml-hero-row">
+                <div class="ml-activity-box">
+                  <span class="ml-label">Currently Detected Activity</span>
+                  <strong id="mlCurrentActivity" class="ml-activity-value">Waiting for Prediction</strong>
+                </div>
+                <div class="ml-conf-box">
+                  <span class="ml-label">ML Confidence</span>
+                  <strong id="mlConfidence" class="mono ml-conf-value">—</strong>
+                </div>
+              </div>
+
+              <div class="kv-list" style="margin-top: 10px;">
+                <div class="kv-row"><span>Model Status</span><strong class="mono" id="mlModelStatus">Model Not Connected</strong></div>
+                <div class="kv-row"><span>Last Detected Activity</span><strong id="mlLastActivity">—</strong></div>
+                <div class="kv-row"><span>Previous Activity</span><strong id="mlPrevActivity">—</strong></div>
+                <div class="kv-row"><span>Last Prediction Timestamp</span><strong class="mono" id="mlTimestamp">—</strong></div>
+              </div>
+            </section>
+
+            <!-- Simulation Triggers (Strictly Simulation Mode Only) -->
+            <section class="card" id="simTriggersCard">
+              <div class="card-head compact">
+                <div>
+                  <h2 class="card-title" data-i18n="panel_triggers">Simulation Triggers</h2>
+                  <p class="card-desc" id="simTriggersDesc">Toggle simulated hardware events or use keyboard shortcuts.</p>
+                </div>
+                <span class="kbd-hint mono">T J F K V P A</span>
+              </div>
+
+              <div id="simLockedNotice" class="alert-inline info" style="display: none; margin-bottom: 10px;">
+                Simulation triggers are locked while Live Hardware Mode is active.
+              </div>
+
+              <div class="trigger-grid" id="simTriggerGrid">
+                <button type="button" class="trigger-btn" id="trigMotion" onclick="toggleTrigger('motion')">
+                  <div class="trigger-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    <span class="mono weight">+10</span>
+                  </div>
+                  <span class="trigger-name">Motion (MPU) <kbd>T</kbd></span>
+                </button>
+
+                <button type="button" class="trigger-btn" id="trigZipper" onclick="toggleTrigger('zipper')">
+                  <div class="trigger-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+                    <span class="mono weight">+24</span>
+                  </div>
+                  <span class="trigger-name">Reed Switch Open <kbd>J</kbd></span>
+                </button>
+
+                <button type="button" class="trigger-btn" id="trigFall" onclick="toggleTrigger('fall')">
+                  <div class="trigger-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>
+                    <span class="mono weight">+18</span>
+                  </div>
+                  <span class="trigger-name">Bag Fall <kbd>F</kbd></span>
+                </button>
+
+                <button type="button" class="trigger-btn" id="trigTamper" onclick="toggleTrigger('tamper')">
+                  <div class="trigger-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+                    <span class="mono weight">+30</span>
+                  </div>
+                  <span class="trigger-name">Device Tamper <kbd>K</kbd></span>
+                </button>
+
+                <button type="button" class="trigger-btn" id="trigVehicle" onclick="toggleTrigger('vehicle')">
+                  <div class="trigger-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                    <span class="mono weight">+12</span>
+                  </div>
+                  <span class="trigger-name">Vehicle Move <kbd>V</kbd></span>
+                </button>
+
+                <button type="button" class="trigger-btn" id="trigPhone" onclick="toggleTrigger('phone')">
+                  <div class="trigger-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                    <span class="mono weight">+18</span>
+                  </div>
+                  <span class="trigger-name">BLE Owner Far <kbd>P</kbd></span>
+                </button>
+
+                <button type="button" class="trigger-btn key-override" id="trigKey" onclick="toggleTrigger('key')">
+                  <div class="trigger-top">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+                    <span class="mono weight">DISARM</span>
+                  </div>
+                  <span class="trigger-name">Owner RFID Key <kbd>A</kbd></span>
+                </button>
+              </div>
+
+              <div class="action-bar">
+                <button type="button" class="btn btn-secondary" id="resetSimBtn" onclick="resetSimulation()">Reset Baseline</button>
+                <button type="button" class="btn btn-amber" id="autoMoveBtn" onclick="toggleTheftSimulation()">Start Auto Theft Escape</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Asset Transit & Corridor Guard -->
+      <div id="transitTab" class="view-panel">
+        <div class="page-header">
+          <div>
+            <h1 data-i18n="transit_title">Asset Transit &amp; Route Corridor Guard</h1>
+            <p class="page-sub">Complete all mandatory verification steps before authorizing temporary courier transit.</p>
+          </div>
+          <span class="progress-badge" id="transitProgressPill">Step 1 of 3 Mandatory</span>
+        </div>
+
+        <div class="stepper-nav">
+          <button type="button" class="stepper-tab active" id="stepBtn1" onclick="showCarrierStep(1)">
+            <span class="step-num" id="stepCheck1">1</span>
+            <span>Courier &amp; RFID Verification</span>
+          </button>
+          <button type="button" class="stepper-tab" id="stepBtn2" onclick="showCarrierStep(2)">
+            <span class="step-num" id="stepCheck2">2</span>
+            <span>Transit Corridor Selection</span>
+          </button>
+          <button type="button" class="stepper-tab" id="stepBtn3" onclick="showCarrierStep(3)">
+            <span class="step-num" id="stepCheck3">3</span>
+            <span>Live Deviation Guard</span>
+          </button>
+        </div>
+
+        <!-- Step 1 -->
+        <section id="carrierStep1" class="card">
+          <div class="card-head">
+            <h3>Step 1: Carrier Profile &amp; Hardware RFID Tap</h3>
+            <span class="badge-pill pending" id="step1StatusBadge">Mandatory</span>
+          </div>
+          <div class="two-col">
+            <div class="kv-list">
+              <div class="kv-row"><span>Courier / Friend Name</span><strong id="courierNameVal">Rohan Verma (Friend)</strong></div>
+              <div class="kv-row"><span>Contact Number</span><strong id="courierPhoneVal">+91 98450 11223</strong></div>
+              <div class="kv-row"><span>Assigned RFID Tag</span><strong class="mono" id="courierRfidVal">TAG-RFID-02 (Friend Access)</strong></div>
+            </div>
+            <div class="kv-list">
+              <div class="kv-row"><span>RFID Auth Status</span><strong class="status-safe" id="courierAuthStatus">AUTHENTICATED &amp; ACTIVE</strong></div>
+              <div class="kv-row"><span>Authorization Time</span><strong class="mono" id="courierAuthTime">Awaiting confirmation</strong></div>
+              <div class="kv-row"><span>OTP Clearance</span><strong class="status-warn" id="courierOtpStatus">Pending Mandatory Check</strong></div>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button type="button" class="btn btn-primary" onclick="completeTransitStep1()">Confirm Courier &amp; RFID Tap</button>
+          </div>
+        </section>
+
+        <!-- Step 2 -->
+        <section id="carrierStep2" class="card" style="display: none;">
+          <div class="card-head">
+            <h3>Step 2: Select Allowed Transit Corridor</h3>
+            <span class="badge-pill pending" id="step2StatusBadge">Select Route</span>
+          </div>
+          <p class="card-desc" style="margin-bottom: 16px;">Choose the approved corridor between origin and destination. Selecting a route renders its boundary on the Geofence Map.</p>
+
+          <div class="three-col">
+            <div class="corridor-card active" id="corridorA" onclick="selectRouteCorridor('Route A: Express Highway', '5.2 km', '12 Mins', '100m', 'corridorA')">
+              <div class="corridor-head">
+                <h4>Route A: Express Highway</h4>
+                <span class="corridor-badge">Primary</span>
+              </div>
+              <p>Direct highway corridor • Buffer: 100m • ETA: 12 mins</p>
+              <span class="mono corridor-meta">5.2 km</span>
+            </div>
+            <div class="corridor-card" id="corridorB" onclick="selectRouteCorridor('Route B: Bypass Ring Road', '6.1 km', '15 Mins', '120m', 'corridorB')">
+              <div class="corridor-head">
+                <h4>Route B: Bypass Ring Road</h4>
+                <span class="corridor-badge">Alternate</span>
+              </div>
+              <p>Low-congestion ring road • Buffer: 120m • ETA: 15 mins</p>
+              <span class="mono corridor-meta">6.1 km</span>
+            </div>
+            <div class="corridor-card" id="corridorC" onclick="selectRouteCorridor('Route C: Main City Arterial', '4.8 km', '18 Mins', '80m', 'corridorC')">
+              <div class="corridor-head">
+                <h4>Route C: Main City Arterial</h4>
+                <span class="corridor-badge">Urban</span>
+              </div>
+              <p>Inner city corridor • Buffer: 80m • ETA: 18 mins</p>
+              <span class="mono corridor-meta">4.8 km</span>
+            </div>
+          </div>
+
+          <div class="card-footer between">
+            <button type="button" class="btn btn-secondary" onclick="showCarrierStep(1)">Back to Step 1</button>
+            <button type="button" class="btn btn-primary" onclick="completeTransitStep2()">Lock Corridor &amp; Activate Guard</button>
+          </div>
+        </section>
+
+        <!-- Step 3 -->
+        <section id="carrierStep3" class="card" style="display: none;">
+          <div class="card-head">
+            <h3>Step 3: Live Route Deviation Telemetry</h3>
+            <span class="badge-pill verified" id="step3StatusBadge">Guard Active</span>
+          </div>
+          <div class="two-col">
+            <div class="kv-list">
+              <div class="kv-row"><span>Active Corridor</span><strong id="selectedCorridorVal">Route A: Express Highway (5.2 km)</strong></div>
+              <div class="kv-row"><span>Current Latitude</span><strong class="mono" id="liveLatVal">11.016800 N</strong></div>
+              <div class="kv-row"><span>Current Longitude</span><strong class="mono" id="liveLngVal">76.955800 E</strong></div>
+            </div>
+            <div class="kv-list">
+              <div class="kv-row"><span>Route Deviation</span><strong class="mono status-safe" id="routeDiversionVal">0.0 meters (On Route)</strong></div>
+              <div class="kv-row"><span>Transit Status</span><strong class="status-safe" id="transitStatusText">ON DESIGNATED PATHWAY</strong></div>
+              <div class="kv-row"><span>Deviation Alert</span><strong class="status-safe" id="cheatAlertStatus">NONE (SECURE)</strong></div>
+            </div>
+          </div>
+          <div class="card-footer">
+            <button type="button" class="btn btn-secondary" onclick="resetRouteDeviation()">Restore On-Route</button>
+            <button type="button" class="btn btn-danger" onclick="simulateRouteDeviation()">Simulate Route Deviation</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 3: Asset Pairing -->
+      <div id="pairingTab" class="view-panel">
+        <div class="page-header">
+          <div>
+            <h1 data-i18n="pairing_title">Asset &amp; Hardware RFID Pairing</h1>
+            <p class="page-sub">Demo browser tag registry — synced with live MFRC522 RFID tap verification when ESP32 is connected.</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <section class="card">
+            <div class="card-head compact">
+              <h3>Pair New MFRC522 RFID Tag</h3>
+            </div>
+            <form id="rfidPairForm" onsubmit="pairNewRfidTag(event)">
+              <div class="form-field">
+                <label for="rfidTagIdInput">Hardware Tag ID / UID <span class="req">*</span></label>
+                <input type="text" id="rfidTagIdInput" class="mono" placeholder="e.g. TAG-RFID-03 or A4:19:F2:0C" required>
+              </div>
+              <div class="form-field">
+                <label for="rfidOwnerNameInput">Owner / Courier Name <span class="req">*</span></label>
+                <input type="text" id="rfidOwnerNameInput" placeholder="e.g. Courier — Priya Nair" required>
+              </div>
+              <div class="form-grid-2">
+                <div class="form-field">
+                  <label for="rfidRoleSelect">Access Role</label>
+                  <select id="rfidRoleSelect">
+                    <option value="Friend Access">Friend / Courier Access</option>
+                    <option value="Owner Master Key">Owner Master Key</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="rfidAssetInput">Linked Asset</label>
+                  <input type="text" id="rfidAssetInput" value="Smart Vault Backpack #1" required>
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Synchronize RFID Tag</button>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card-head compact">
+              <h3>Registered Hardware Tokens</h3>
+              <span class="mono card-tag" id="pairedCountBadge">2 Active</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Tag ID</th>
+                    <th>Holder</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="pairedTagsContainer"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- TAB 4: Security Alerts DB -->
+      <div id="alertsTab" class="view-panel">
+        <div class="page-header">
+          <div>
+            <h1 data-i18n="alerts_title">Security Event Database</h1>
+            <p class="page-sub">Persistent IndexedDB event log with deduplication cooldown, activity classification, source, and GPS telemetry.</p>
+          </div>
+          <div class="toolbar">
+            <select id="logFilterSelect" class="filter-select" onchange="loadDBLogsUI()">
+              <option value="all">All Events</option>
+              <option value="breach">Breaches Only</option>
+              <option value="warning">Warnings</option>
+              <option value="hardware">Hardware Events</option>
+              <option value="info">System &amp; Auth</option>
+            </select>
+            <button type="button" class="btn btn-primary" onclick="exportDBLogsJSON()">Export JSON</button>
+            <button type="button" class="btn btn-danger" onclick="clearDBLogs()">Clear DB</button>
+          </div>
+        </div>
+
+        <section class="card table-card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Event Description</th>
+                  <th>Activity</th>
+                  <th>Source</th>
+                  <th>Risk</th>
+                  <th>Distance</th>
+                  <th>Coordinates</th>
+                  <th>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody id="dbLogContainer"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 5: System Settings -->
+      <div id="settingsTab" class="view-panel">
+        <div class="page-header">
+          <div>
+            <h1 data-i18n="settings_title">System Settings</h1>
+            <p class="page-sub">Configure session security, appearance theme, console language, and demo owner passcode.</p>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <section class="card">
+            <div class="card-head compact">
+              <h3>Active Console Session</h3>
+            </div>
+            <p class="card-desc" style="margin-bottom: 16px;">Signed in as <strong id="settingsUserSummary">—</strong> (local browser demo authentication). Terminate your current session and return to the login portal.</p>
+            <button type="button" class="btn btn-danger" onclick="logout()">Sign Out of Session</button>
+          </section>
+
+          <section class="card">
+            <div class="card-head compact">
+              <h3>Appearance Theme</h3>
+            </div>
+            <p class="card-desc" style="margin-bottom: 16px;">Switch between Powder White Light Mode and Midnight Cherry Dark Mode.</p>
+            <div class="action-bar" style="margin-top: 0;">
+              <button type="button" class="btn btn-secondary" onclick="setSystemTheme('light')">Powder White Light</button>
+              <button type="button" class="btn btn-primary" onclick="setSystemTheme('dark')">Midnight Cherry Dark</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head compact">
+              <h3>Console Display Language</h3>
+            </div>
+            <div class="form-field" style="margin-bottom: 0;">
+              <label for="languageSelect">Display Language</label>
+              <select id="languageSelect" onchange="changeLanguage(this.value)">
+                <option value="en">English (US / UK)</option>
+                <option value="ta">Tamil (தமிழ்)</option>
+                <option value="hi">Hindi (हिंदी)</option>
+                <option value="te">Telugu (తెలుగు)</option>
+                <option value="kn">Kannada (ಕನ್ನಡ)</option>
+                <option value="ml">Malayalam (മലയാളം)</option>
+                <option value="de">German (Deutsch)</option>
+                <option value="fr">French (Français)</option>
+                <option value="es">Spanish (Español)</option>
+                <option value="ja">Japanese (日本語)</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-head compact">
+              <h3>Change Owner Passcode</h3>
+            </div>
+            <form onsubmit="updatePasscode(event)">
+              <div class="form-field">
+                <label for="currPassInput">Current Passcode <span class="req">*</span></label>
+                <input type="password" id="currPassInput" placeholder="Enter current passcode" required>
+              </div>
+              <div class="form-field">
+                <label for="newPassInput">New Passcode (min 4 chars) <span class="req">*</span></label>
+                <input type="password" id="newPassInput" placeholder="Enter new passcode" required>
+              </div>
+              <button type="submit" class="btn btn-primary btn-full">Update Passcode</button>
+            </form>
+          </section>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <script src="hardware-comm.js"></script>
+  <script src="mock-telemetry.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
