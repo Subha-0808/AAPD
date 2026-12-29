@@ -1,0 +1,7 @@
+Model,Accuracy (%),Balanced Accuracy (%),Macro F1 (%)
+Random Forest A,69.33,68.49,68.24
+Random Forest B,69.54,68.91,68.92
+Random Forest C,70.5,70.2,70.09
+Random Forest D,67.61,67.14,66.83
+Random Forest E,68.23,67.58,66.99
+XGBoost,71.95,71.71,70.91
