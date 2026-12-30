@@ -20,7 +20,7 @@ const RISK_CONFIG = {
   geofenceHysteresisM: 8.0,
   breachConfirmRequired: 3,
   maxAcceptableGpsAccuracyM: 35.0,
-  gpsStaleAfterMs: 10000,
+  gpsStaleAfterMs: 15000,
   eventCooldownMs: 15000,
   weights: {
     armedBaseline: 5,
@@ -846,6 +846,52 @@ function updatePasscode(event) {
   showToast('Passcode updated successfully');
 }
 
+function updateUsername(event) {
+  event.preventDefault();
+
+  if (!currentUser || !currentUser.isOwner) {
+    return showToast('Only owner accounts can change usernames.');
+  }
+
+  const currPass = document.getElementById('currUsernamePassInput').value;
+  const newUsername = document.getElementById('newUsernameInput').value.trim();
+
+  if (newUsername.length < 3 || /\s/.test(newUsername)) {
+    return showToast('Username must be at least 3 characters with no spaces.');
+  }
+
+  const users = getStoredUsers();
+  const idx = users.findIndex((u) => u.username === currentUser.username);
+
+  if (idx === -1 || users[idx].passcodeHash !== hashSecret(currPass)) {
+    return showToast('Current passcode does not match.');
+  }
+
+  if (users.some((u, i) => i !== idx && u.username.toLowerCase() === newUsername.toLowerCase())) {
+    return showToast('That username is already in use. Choose another one.');
+  }
+
+  const oldUsername = users[idx].username;
+  users[idx].username = newUsername;
+  saveStoredUsers(users);
+
+  currentUser.username = newUsername;
+  sessionStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(currentUser));
+
+  document.getElementById('currUsernamePassInput').value = '';
+  document.getElementById('newUsernameInput').value = '';
+
+  document.getElementById('sidebarUserIdMeta').innerText = `@${newUsername}`;
+  document.getElementById('settingsUserSummary').innerText = `${currentUser.displayName} (@${newUsername})`;
+
+  saveLogToDB('info', `Owner username changed from '${oldUsername}' to '${newUsername}'`, {
+    eventCode: 'USERNAME_UPDATE',
+    source: 'SYSTEM'
+  });
+
+  showToast('Username updated successfully. Use the new username next time you log in.');
+}
+
 /* ==========================================================================
    Browser Network vs ESP32 Link Indicators
    ========================================================================== */
@@ -1005,16 +1051,43 @@ function resetMLPanelToDisconnected() {
   document.getElementById('mlTimestamp').textContent = '—';
 }
 
+function onTransportSelectChange() {
+  const transport = document.getElementById('espTransportSelect').value;
+  const endpointInput = document.getElementById('espEndpointInput');
+  const endpointLabel = document.getElementById('espEndpointLabel');
+  const pollLabel = document.getElementById('espPollLabel');
+  const pollInput = document.getElementById('espPollIntervalInput');
+
+  if (transport === 'serial') {
+    endpointInput.disabled = true;
+    endpointLabel.textContent = 'USB Serial Port (Selected via Browser Prompt)';
+    endpointInput.placeholder = 'Click "Connect ESP32" to pick COM3 / USB Serial port';
+    pollLabel.textContent = 'Baud Rate';
+    if (Number(pollInput.value) < 9600) pollInput.value = 115200;
+  } else {
+    endpointInput.disabled = false;
+    endpointLabel.textContent = 'ESP32 Telemetry Endpoint (no hardcoded IP)';
+    endpointInput.placeholder = 'e.g. http://<esp32-ip>/api/telemetry or ws://<esp32-ip>/ws';
+    pollLabel.textContent = 'Poll (ms)';
+    if (Number(pollInput.value) > 10000) pollInput.value = 1500;
+  }
+}
+
 function initHardwareClient() {
   if (!window.AAPDHardware) return;
 
-  // Restore saved endpoint config (still empty by default — never invented!)
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.ESP_CONFIG) || '{}');
     if (saved.transport) document.getElementById('espTransportSelect').value = saved.transport;
     if (saved.endpoint) document.getElementById('espEndpointInput').value = saved.endpoint;
-    if (saved.pollIntervalMs) document.getElementById('espPollIntervalInput').value = saved.pollIntervalMs;
+    if (saved.baudRate && saved.transport === 'serial') {
+      document.getElementById('espPollIntervalInput').value = saved.baudRate;
+    } else if (saved.pollIntervalMs) {
+      document.getElementById('espPollIntervalInput').value = saved.pollIntervalMs;
+    }
   } catch (_) {}
+
+  onTransportSelectChange();
 
   hwClient = new window.AAPDHardware.AAPDHardwareClient({
     onStatusChange: (statusInfo) => {
@@ -1064,7 +1137,7 @@ function updateEsp32ConnectionUI(info) {
     label.textContent = info.status === 'timeout' ? 'ESP32: Timeout' : 'ESP32: Unreachable';
     msg.textContent = `Status: ${info.detail}`;
     btnConn.disabled = false;
-    btnDisc.disabled = info.status === 'error' && !hwClient?._pollTimer;
+    btnDisc.disabled = info.status === 'error' && !hwClient?._pollTimer && !hwClient?._serialActive;
     if (isLive) {
       overall.textContent = info.status === 'timeout' ? 'ESP32 Timed Out' : 'ESP32 Disconnected';
       overall.className = 'badge-pill pending';
@@ -1094,8 +1167,18 @@ function connectEsp32Hardware() {
   if (!hwClient) return;
   const transport = document.getElementById('espTransportSelect').value;
   const endpoint = document.getElementById('espEndpointInput').value.trim();
-  const pollIntervalMs = Number(document.getElementById('espPollIntervalInput').value) || 1500;
+  const numVal = Number(document.getElementById('espPollIntervalInput').value);
 
+  if (transport === 'serial') {
+    const baudRate = numVal >= 9600 ? numVal : 115200;
+    localStorage.setItem(STORAGE_KEYS.ESP_CONFIG, JSON.stringify({ transport, endpoint, baudRate }));
+    if (operatingMode !== 'live') setOperatingMode('live', true);
+    hwClient.setConfig({ transport, baudRate });
+    hwClient.connect();
+    return;
+  }
+
+  const pollIntervalMs = numVal || 1500;
   if (!endpoint) {
     showToast('Enter an ESP32 HTTP or WebSocket URL first.');
     document.getElementById('espEndpointInput').focus();
@@ -1706,6 +1789,13 @@ function cancelMapPickSafeOrigin() {
 function focusManualSafeInputs() {
   showSafeSetupMsg('Enter latitude (-90 to 90) and longitude (-180 to 180), then click "Stage Coordinates".');
   document.getElementById('safeOriginLatInput').focus();
+}
+
+function useLiveGpsForSafeOrigin() {
+  if (operatingMode !== 'live' || !gpsState.fix || assetLocation.latitude === null || assetLocation.longitude === null) {
+    return showSafeSetupMsg('No valid live NEO-6M GPS fix yet. Connect ESP32 / USB Serial in Live Hardware Mode first.', true);
+  }
+  stageSafeOrigin(assetLocation.latitude, assetLocation.longitude, 'Live NEO-6M GPS Fix');
 }
 
 function stageManualSafeOrigin() {
@@ -2560,7 +2650,15 @@ function updateDisplacementSlider(val) {
 }
 
 function updateDynamicRadius(val) {
-  geofenceRadius = parseFloat(val);
+  const parsed = parseFloat(val);
+  if (!Number.isFinite(parsed)) return;
+  geofenceRadius = Math.min(5000, Math.max(5, parsed));
+
+  const sliderEl = document.getElementById('geofenceSlider');
+  const numEl = document.getElementById('geofenceRadiusInput');
+  if (sliderEl) sliderEl.value = Math.min(1000, Math.max(10, geofenceRadius));
+  if (numEl) numEl.value = geofenceRadius;
+
   document.getElementById('radiusDisplayVal').textContent = `${geofenceRadius.toFixed(1)} m`;
   document.getElementById('kpiRadiusVal').textContent = `${geofenceRadius.toFixed(1)} m`;
   document.getElementById('telemetryRadiusText').textContent = `${geofenceRadius.toFixed(1)} m (Hysteresis: ${RISK_CONFIG.geofenceHysteresisM}m)`;
